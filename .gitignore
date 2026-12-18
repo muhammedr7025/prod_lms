@@ -21,3 +21,6 @@ apps/web/test-results
 *.xls
 *.csv
 .env.live
+
+# Local Redis snapshot (redis-server started from the repo root)
+dump.rdb
