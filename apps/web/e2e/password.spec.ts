@@ -23,7 +23,8 @@ test.beforeAll(() => reseed());
 test.describe.configure({ mode: 'serial', timeout: 120_000 });
 
 function adminTool(email: string, password: string, ...flags: string[]) {
-  const env = { ...process.env, ...apiEnv(), EXA_NEW_PASSWORD: password } as NodeJS.ProcessEnv;
+  // The job's own environment (CI's DATABASE_URL) wins over apps/api/.env, as in reseed().
+  const env = { ...apiEnv(), ...process.env, EXA_NEW_PASSWORD: password } as NodeJS.ProcessEnv;
   return execFileSync('node', [path.join(ROOT, 'apps/api/dist/scripts/set-password.js'), email, ...flags], { env, cwd: path.join(ROOT, 'apps/api'), encoding: 'utf8' });
 }
 

@@ -6,3 +6,4 @@ export * from './timetable';
 export * from './academics';
 export * from './sales';
 export * from './numbering';
+export * from './online-tests';

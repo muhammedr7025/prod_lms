@@ -7,3 +7,5 @@ export { FeesScreen } from './components/fees-screen';
 export { ParentHome, ParentAttendance, ParentMarks, ParentFees, ParentAlerts } from './components/parent-screens';
 export { PaySheet } from './components/pay-sheet';
 export { usePaySheet } from './components/use-pay-sheet';
+export { StudentTestsScreen } from './components/tests-screen';
+export { TakeTestScreen } from './components/take-test-screen';

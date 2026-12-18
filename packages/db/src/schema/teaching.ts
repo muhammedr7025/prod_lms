@@ -1,4 +1,4 @@
-import { boolean, date, index, integer, numeric, pgTable, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, date, index, integer, jsonb, numeric, pgTable, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { createdAt, pk, tsz, updatedAt } from './_helpers';
 
 export const attendance = pgTable(
@@ -141,4 +141,83 @@ export const materialAccess = pgTable(
     at: tsz().defaultNow().notNull(),
   },
   (t) => [index().on(t.materialId), index().on(t.at)],
+);
+
+/* ───────────────────────── Online MCQ tests ───────────────────────── */
+
+/**
+ * An online MCQ test for one batch (Teaching is the system of record). Questions
+ * are editable while `draft`; once published they are frozen so every attempt
+ * is scored against the same key. Students may start between opensAt and
+ * closesAt; each attempt lasts `durationMin` (capped at closesAt).
+ */
+export const onlineTest = pgTable(
+  'online_test',
+  {
+    id: pk(),
+    batchId: uuid().notNull(),
+    branchId: uuid().notNull(),
+    teacherUserId: uuid().notNull(),
+    title: text().notNull(),
+    instructions: text(),
+    opensAt: tsz().notNull(),
+    closesAt: tsz().notNull(),
+    durationMin: integer().notNull(),
+    shuffleQuestions: boolean().default(true).notNull(),
+    shuffleOptions: boolean().default(true).notNull(),
+    /** Marks deducted per wrong answer (0 = no negative marking). */
+    negativeMark: numeric({ mode: 'number' }).default(0).notNull(),
+    /** on_submit: score shown right after submitting · on_release: when the teacher releases results. */
+    resultMode: text({ enum: ['on_submit', 'on_release'] }).default('on_release').notNull(),
+    status: text({ enum: ['draft', 'published', 'cancelled'] }).default('draft').notNull(),
+    publishedAt: tsz(),
+    resultsReleasedAt: tsz(),
+    /** Draft exam created by "Copy scores to Marks". */
+    examId: uuid(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index().on(t.batchId), index().on(t.branchId, t.status)],
+);
+
+export const onlineTestQuestion = pgTable(
+  'online_test_question',
+  {
+    id: pk(),
+    testId: uuid()
+      .notNull()
+      .references(() => onlineTest.id, { onDelete: 'cascade' }),
+    position: integer().notNull(),
+    prompt: text().notNull(),
+    options: jsonb().$type<string[]>().notNull(),
+    correctIndex: integer().notNull(),
+    marks: integer().default(1).notNull(),
+    explanation: text(),
+  },
+  (t) => [index().on(t.testId, t.position)],
+);
+
+/**
+ * One attempt per student per test (student-owned row, written by the Portal
+ * module). Orders are fixed when the attempt starts; answers hold the chosen
+ * original option index per question id. Scores are computed from answers with
+ * @exatech/domain `scoreAttempt`, never stored separately.
+ */
+export const onlineTestAttempt = pgTable(
+  'online_test_attempt',
+  {
+    id: pk(),
+    testId: uuid().notNull(),
+    enrollmentId: uuid().notNull(),
+    startedAt: tsz().defaultNow().notNull(),
+    deadlineAt: tsz().notNull(),
+    submittedAt: tsz(),
+    /** Submitted by the timer (or finalised after the deadline) rather than by the student. */
+    autoSubmitted: boolean().default(false).notNull(),
+    questionOrder: jsonb().$type<string[]>().notNull(),
+    optionOrders: jsonb().$type<Record<string, number[]>>().notNull(),
+    answers: jsonb().$type<Record<string, number>>().default({}).notNull(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex().on(t.testId, t.enrollmentId), index().on(t.enrollmentId)],
 );

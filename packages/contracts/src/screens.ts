@@ -86,6 +86,7 @@ export const SCREENS = {
   today: s('today', '/teacher', 'Today', 'home', ['teaching:attendance.mark'], 'portal'),
   attendance: s('attendance', '/teacher/attendance', 'Attendance', 'clipboard', ['teaching:attendance.mark'], 'portal'),
   assignments: s('assignments', '/teacher/assignments', 'Assignments', 'file', ['teaching:assignments.manage'], 'portal'),
+  tests: s('tests', '/teacher/tests', 'Tests', 'check', ['teaching:marks.enter'], 'portal'),
   materials: s('materials', '/teacher/notes', 'Notes', 'book', ['teaching:materials.manage'], 'portal'),
   marks: s('marks', '/teacher/marks', 'Marks', 'award', ['teaching:marks.enter'], 'portal'),
   // Student
@@ -93,6 +94,7 @@ export const SCREENS = {
   stimetable: s('stimetable', '/student/timetable', 'Timetable', 'calendar', ['portal:student'], 'portal'),
   snotes: s('snotes', '/student/notes', 'Notes', 'book', ['portal:student'], 'portal'),
   swork: s('swork', '/student/work', 'Work', 'file', ['portal:student'], 'portal'),
+  stests: s('stests', '/student/tests', 'Tests', 'check', ['portal:student'], 'portal'),
   smarks: s('smarks', '/student/marks', 'Marks', 'award', ['portal:student'], 'portal'),
   sfees: s('sfees', '/student/fees', 'Fees', 'rupee', ['portal:student'], 'portal'),
   // Parent
@@ -123,8 +125,8 @@ export const ROLE_NAV: Record<SystemRoleKey, NavEntry[]> = {
   sales: [{ head: 'Sales' }, 'pipeline', 'leads', 'followups', 'import', 'admit'],
   salesmanager: [{ head: 'Sales' }, 'funnel', 'pipeline', 'leads', 'assign', 'leaderboard'],
   finance: [{ head: 'Finance' }, 'fdash', 'desk', 'account', 'invoices', 'dues', 'daybook', 'reconcile', 'fsettings'],
-  teacher: ['today', 'attendance', 'assignments', 'materials', 'marks'],
-  student: ['shome', 'stimetable', 'snotes', 'swork', 'smarks', 'sfees'],
+  teacher: ['today', 'attendance', 'assignments', 'tests', 'materials', 'marks'],
+  student: ['shome', 'stimetable', 'snotes', 'swork', 'stests', 'smarks', 'sfees'],
   parent: ['phome', 'pattend', 'pmarks', 'pfees', 'palerts'],
 };
 
