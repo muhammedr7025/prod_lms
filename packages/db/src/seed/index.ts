@@ -806,12 +806,14 @@ export async function seed(url = process.env.DATABASE_URL, anchorArg?: string) {
     for (const b of batches) {
       const roster = students.filter((x) => x.batch.id === b.id);
       const past = sessionsByBatch[b.id]!.filter((x) => x.date < anchor || (x.date === anchor && b.code === 'DM-A'));
+      const rohanAbsent = past.length - Math.floor(past.length * 0.69);
       past.forEach((sess, idx) => {
         submittedSessionIds.push(sess.id);
         const isRecent = idx >= past.length - 3;
         for (const st of roster) {
           let status: AttendanceStatus = R.chance(0.9) ? 'P' : R.chance(0.6) ? 'A' : R.chance(0.6) ? 'L' : 'E';
-          if (st.name === 'Rohan Menon') status = [1, 4, 7].includes(idx % 10) ? 'A' : 'P';
+          // Rohan sits just under 69% whatever today's session count is (absences spread evenly).
+          if (st.name === 'Rohan Menon') status = Math.floor(((idx + 1) * rohanAbsent) / past.length) > Math.floor((idx * rohanAbsent) / past.length) ? 'A' : 'P';
           if (st.name === 'Sandeep M') status = idx % 3 === 1 ? 'A' : 'P';
           if (st.name === 'Thara Jose' && isRecent) status = 'A';
           if (st.name === 'Anjali Menon') status = R.chance(0.93) ? 'P' : 'A';
