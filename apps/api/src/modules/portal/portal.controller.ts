@@ -1,5 +1,5 @@
 import { Controller, Param, Query, Res } from '@nestjs/common';
-import { DOCUMENT_PATHS, PORTAL_PATHS, portalContract } from '@exatech/contracts';
+import { DOCUMENT_PATHS, PORTAL_PATHS, portalContract, portalTestsContract } from '@exatech/contracts';
 import type { FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { notFound } from '../../core/errors';
@@ -9,6 +9,7 @@ import { HomeService } from './home.service';
 import { MarksService } from './marks.service';
 import { NotesService } from './notes.service';
 import { ParentService } from './parent.service';
+import { PortalTestsService } from './tests.service';
 import { TimetableService } from './timetable.service';
 import { WorkService } from './work.service';
 
@@ -28,6 +29,7 @@ export class PortalController {
     private readonly marks: MarksService,
     private readonly fees: FeesService,
     private readonly parent: ParentService,
+    private readonly tests: PortalTestsService,
   ) {}
 
   @Endpoint(portalContract.children)
@@ -88,6 +90,36 @@ export class PortalController {
     return this.work.submit(params.id, body);
   }
 
+  @Endpoint(portalTestsContract.list)
+  @Can('portal:student')
+  async testsList() {
+    return this.tests.list();
+  }
+
+  @Endpoint(portalTestsContract.get)
+  @Can('portal:student')
+  async test(@Input() { params }: Args<typeof portalTestsContract.get>) {
+    return this.tests.get(testId(params.id));
+  }
+
+  @Endpoint(portalTestsContract.start)
+  @Can('portal:student')
+  async startTest(@Input() { params }: Args<typeof portalTestsContract.start>) {
+    return this.tests.start(testId(params.id));
+  }
+
+  @Endpoint(portalTestsContract.answer)
+  @Can('portal:student')
+  async answerTest(@Input() { params, body }: Args<typeof portalTestsContract.answer>) {
+    return this.tests.answer(testId(params.id), body.questionId, body.option);
+  }
+
+  @Endpoint(portalTestsContract.submit)
+  @Can('portal:student')
+  async submitTest(@Input() { params }: Args<typeof portalTestsContract.submit>) {
+    return this.tests.submit(testId(params.id));
+  }
+
   @Endpoint(portalContract.marks)
   @Can('portal:student', 'portal:parent')
   async marksList(@Input() { query }: Args<typeof portalContract.marks>) {
@@ -132,4 +164,9 @@ export class PortalController {
   async ptm(@Input() { body }: Args<typeof portalContract.requestPtm>) {
     return this.parent.ptm(body);
   }
+}
+
+function testId(id: string): string {
+  if (!z.string().uuid().safeParse(id).success) throw notFound('Test');
+  return id;
 }

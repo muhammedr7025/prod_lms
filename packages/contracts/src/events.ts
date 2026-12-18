@@ -49,6 +49,9 @@ export interface DomainEvents {
   AssignmentCreated: { assignmentId: string; batchId: string; branchId: string };
   SubmissionReceived: { submissionId: string; assignmentId: string; enrollmentId: string };
   GradesReleased: { assignmentId: string; batchId: string; submissionIds: string[] };
+  OnlineTestPublished: { testId: string; batchId: string; branchId: string; opensAt: string; closesAt: string };
+  OnlineTestSubmitted: { testId: string; attemptId: string; enrollmentId: string; auto: boolean };
+  OnlineTestResultsReleased: { testId: string; batchId: string; branchId: string };
   MaterialUploaded: { materialId: string; batchId: string; branchId: string };
   MaterialVisibilityChanged: { materialId: string; batchId: string; visibility: string };
   AnnouncementPublished: { announcementId: string; branchId: string | null };

@@ -19,6 +19,8 @@ import {
   type AttendanceStatus,
   type ClearancePolicy,
   type LeadStage,
+  attemptDeadline as otDeadline,
+  seededShuffle as otShuffle,
 } from '@exatech/domain';
 import { sql } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
@@ -942,6 +944,146 @@ export async function seed(url = process.env.DATABASE_URL, anchorArg?: string) {
         submittedCount++;
       }
       await insertMany(db, s.submission, subs);
+    }
+
+    /* ── online MCQ tests ── */
+    // Live DM-A quiz (classmates have taken it, Anjali has not), a closed DM-A quiz with
+    // released results (Anjali's review), and a DM-B draft.
+    const otSpecs: {
+      batch: string;
+      title: string;
+      opens: Date;
+      closes: Date;
+      duration: number;
+      negative: number;
+      mode: 'on_submit' | 'on_release';
+      status: 'draft' | 'published';
+      released: boolean;
+      takers: number;
+      anjali: boolean;
+      questions: [string, string[], number, number?][];
+    }[] = [
+      {
+        batch: 'DM-A',
+        title: 'Module 2 · Search quiz',
+        opens: istDateTime(addDays(anchor, -1), '09:00'),
+        closes: istDateTime(addDays(anchor, 3), '18:00'),
+        duration: 15,
+        negative: 0,
+        mode: 'on_release',
+        status: 'published',
+        released: false,
+        takers: 9,
+        anjali: false,
+        questions: [
+          ['What does a search engine crawler do?', ['Discovers and fetches pages', 'Ranks ads by bid', 'Blocks spam emails', 'Shortens URLs'], 0],
+          ['Which file tells crawlers which paths they may visit?', ['sitemap.xml', 'robots.txt', 'index.html', '.htaccess'], 1],
+          ['A long-tail keyword usually has…', ['High volume, high competition', 'Low volume, clearer intent', 'No search volume at all', 'Only branded terms'], 1],
+          ['Which Google tool shows the queries your site appears for?', ['Search Console', 'Google Ads Editor', 'Looker Studio', 'Tag Assistant'], 0],
+          ['The title tag is best kept under about…', ['20 characters', '60 characters', '160 characters', '300 characters'], 1, 2],
+          ['A 301 redirect means the page has…', ['Moved permanently', 'Moved temporarily', 'Been deleted', 'An access error'], 0],
+        ],
+      },
+      {
+        batch: 'DM-A',
+        title: 'Module 1 · Foundations quiz',
+        opens: istDateTime(addDays(anchor, -14), '10:00'),
+        closes: istDateTime(addDays(anchor, -12), '18:00'),
+        duration: 10,
+        negative: 0.25,
+        mode: 'on_release',
+        status: 'published',
+        released: true,
+        takers: 24,
+        anjali: true,
+        questions: [
+          ['Which of these is an owned media channel?', ['A paid Instagram ad', 'Your company blog', 'A newspaper review', 'A billboard'], 1],
+          ['CTR stands for…', ['Cost to reach', 'Click-through rate', 'Customer total revenue', 'Conversion tracking ratio'], 1],
+          ['The top of the marketing funnel focuses on…', ['Awareness', 'Retention', 'Upselling', 'Invoicing'], 0],
+          ['A buyer persona is…', ['A real customer’s login', 'A semi-fictional profile of an ideal customer', 'A pricing tier', 'A legal entity'], 1],
+          ['Which metric best measures how many visitors become leads?', ['Bounce rate', 'Conversion rate', 'Page views', 'Impressions'], 1],
+        ],
+      },
+      {
+        batch: 'DM-B',
+        title: 'Google Ads basics',
+        opens: istDateTime(addDays(anchor, 5), '10:00'),
+        closes: istDateTime(addDays(anchor, 5), '17:00'),
+        duration: 20,
+        negative: 0,
+        mode: 'on_submit',
+        status: 'draft',
+        released: false,
+        takers: 0,
+        anjali: false,
+        questions: [
+          ['Quality Score in Google Ads is rated on a scale of…', ['1–5', '1–10', '0–100', 'A–F'], 1],
+          ['Which match type is the broadest?', ['Exact', 'Phrase', 'Broad', 'Negative'], 2],
+          ['Ad Rank depends on…', ['Bid only', 'Bid, ad quality and context', 'Account age', 'Number of keywords'], 1],
+        ],
+      },
+    ];
+    for (const ot of otSpecs) {
+      const b = batchByCode[ot.batch]!;
+      const testId = id();
+      await db.insert(s.onlineTest).values({
+        id: testId,
+        batchId: b.id,
+        branchId: b.branchId,
+        teacherUserId: userIds[b.teacher]!,
+        title: ot.title,
+        instructions: 'Answer every question — choose one option each. Use the question numbers at the top to jump around.',
+        opensAt: ot.opens,
+        closesAt: ot.closes,
+        durationMin: ot.duration,
+        shuffleQuestions: true,
+        shuffleOptions: true,
+        negativeMark: ot.negative,
+        resultMode: ot.mode,
+        status: ot.status,
+        publishedAt: ot.status === 'published' ? new Date(ot.opens.getTime() - 86_400_000) : null,
+        resultsReleasedAt: ot.released ? new Date(ot.closes.getTime() + 3_600_000) : null,
+        createdAt: new Date(ot.opens.getTime() - 2 * 86_400_000),
+      });
+      const qs = ot.questions.map(([prompt, options, correctIndex, marks], i) => ({
+        id: id(),
+        testId,
+        position: i,
+        prompt,
+        options,
+        correctIndex,
+        marks: marks ?? 1,
+        explanation: i === 0 ? 'Covered in the first class of the module — see the slides.' : null,
+      }));
+      await insertMany(db, s.onlineTestQuestion, qs);
+      const roster = students.filter((x) => x.batch.id === b.id);
+      const takers = roster.filter((st) => (st.name === 'Anjali Menon' ? ot.anjali : true)).slice(0, ot.takers);
+      const attempts: (typeof s.onlineTestAttempt.$inferInsert)[] = [];
+      for (const st of takers) {
+        const attemptId = id();
+        const ids = qs.map((q) => q.id);
+        const startedAt = new Date(ot.opens.getTime() + R.int(10, 600) * 60_000);
+        const deadlineAt = otDeadline(startedAt, ot.duration, ot.closes);
+        const answers: Record<string, number> = {};
+        const skill = st.name === 'Anjali Menon' ? 0.8 : 0.45 + R.next() * 0.5;
+        for (const q of qs) {
+          if (R.chance(0.08)) continue; // left blank
+          answers[q.id] = R.chance(skill) ? q.correctIndex : (q.correctIndex + 1 + R.int(0, q.options.length - 2)) % q.options.length;
+        }
+        attempts.push({
+          id: attemptId,
+          testId,
+          enrollmentId: st.enrollmentId,
+          startedAt,
+          deadlineAt,
+          submittedAt: new Date(Math.min(deadlineAt.getTime(), startedAt.getTime() + R.int(4, ot.duration) * 60_000)),
+          autoSubmitted: false,
+          questionOrder: otShuffle(ids, `${attemptId}:q`),
+          optionOrders: Object.fromEntries(qs.map((q) => [q.id, otShuffle(q.options.map((_, i) => i), `${attemptId}:${q.id}`)])),
+          answers,
+        });
+      }
+      await insertMany(db, s.onlineTestAttempt, attempts);
     }
 
     /* ── materials ── */

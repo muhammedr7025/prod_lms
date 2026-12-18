@@ -1,17 +1,20 @@
 'use client';
 
-import { portalContract, PTM_PART_LABEL, PTM_PARTS, type PortalHome } from '@exatech/contracts';
-import { Bar, Button, Card, CardButton, CardMeta, cn, Dialog, Field, Input, Issue, Kicker, Skeleton, Tag, Textarea } from '@exatech/ui';
+import { portalContract } from '@exatech/contracts';
+import { Bar, Button, Card, CardButton, CardMeta, cn, Kicker, Skeleton, Tag } from '@exatech/ui';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { useMe } from '@/components/me-context';
-import { useApi, useApiMutation } from '@/lib/hooks';
+import { useApi } from '@/lib/hooks';
 import { useChildSelection } from '../lib';
-import { ChildSwitcher, ChoiceSeg, FeeCardView, LoadError, ScreenHeader } from './parts';
+import { ChildSwitcher, FeeCardView, LoadError, ScreenHeader } from './parts';
 import { usePaySheet } from './use-pay-sheet';
 import { FeesScreen } from './fees-screen';
 import { MarksScreen } from './marks-screen';
+
+const MessageDialog = dynamic(() => import('./parent-dialogs').then((m) => m.MessageDialog), { ssr: false });
+const PtmDialog = dynamic(() => import('./parent-dialogs').then((m) => m.PtmDialog), { ssr: false });
 
 function useParent() {
   const sel = useChildSelection();
@@ -26,8 +29,19 @@ export function ParentHome() {
   const router = useRouter();
   const pay = usePaySheet();
   const { data, error, refetch } = useApi(portalContract.home, { query: { studentId: p.studentId } }, { enabled: !!p.studentId });
-  const [msgOpen, setMsgOpen] = useState(false);
-  const [ptmOpen, setPtmOpen] = useState(false);
+  const [msgOpen, setMsgOpenState] = useState(false);
+  const [ptmOpen, setPtmOpenState] = useState(false);
+  // Keep a dialog mounted after its first open so its close animation and draft text survive.
+  const [msgUsed, setMsgUsed] = useState(false);
+  const [ptmUsed, setPtmUsed] = useState(false);
+  const setMsgOpen = (o: boolean) => {
+    if (o) setMsgUsed(true);
+    setMsgOpenState(o);
+  };
+  const setPtmOpen = (o: boolean) => {
+    if (o) setPtmUsed(true);
+    setPtmOpenState(o);
+  };
   const q = p.studentId ? `?child=${p.studentId}` : '';
   const att = data?.attendance;
   return (
@@ -67,119 +81,10 @@ export function ParentHome() {
           Request PTM slot
         </Button>
       </div>
-      {data && <MessageDialog open={msgOpen} onOpenChange={setMsgOpen} home={data} />}
-      {data && <PtmDialog open={ptmOpen} onOpenChange={setPtmOpen} home={data} />}
+      {data && (msgOpen || msgUsed) && <MessageDialog open={msgOpen} onOpenChange={setMsgOpen} home={data} />}
+      {data && (ptmOpen || ptmUsed) && <PtmDialog open={ptmOpen} onOpenChange={setPtmOpen} home={data} />}
       {pay.element}
     </>
-  );
-}
-
-function MessageDialog({ open, onOpenChange, home }: { open: boolean; onOpenChange: (o: boolean) => void; home: PortalHome }) {
-  const me = useMe();
-  const [body, setBody] = useState('');
-  const [err, setErr] = useState<string | null>(null);
-  const send = useApiMutation(portalContract.messageTeacher, {
-    success: (r) => r.note,
-    toastError: false,
-    onSuccess: () => {
-      setBody('');
-      setErr(null);
-      onOpenChange(false);
-    },
-    onError: (e) => setErr(e.fields?.body ?? e.message),
-  });
-  const teachers = home.contact.teacherNames.join(', ') || 'the class teacher';
-  const short = body.trim().length < 10;
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      kicker={`${home.student.firstName} · ${home.student.batchCode}`}
-      title="Message class teacher"
-      footer={
-        <>
-          <Button size="lg" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button variant="primary" size="lg" disabled={short || me.readOnly} loading={send.isPending} onClick={() => send.mutate({ body: { studentId: home.student.studentId, body: body.trim() } })}>
-            Send message
-          </Button>
-        </>
-      }
-    >
-      <Field label={`To ${teachers}`} error={err}>
-        <Textarea value={body} onChange={(e) => setBody(e.target.value)} maxLength={1000} placeholder={`How is ${home.student.firstName} doing this week?`} />
-      </Field>
-      <div className="text-xs text-neutral-600">
-        Messages are moderated and delivered during staff hours ({home.contact.staffHours}). {short ? 'Write at least a sentence to send.' : `${body.trim().length} / 1000`}
-      </div>
-      {me.readOnly && <Issue kind="blocked">You are viewing as this user (read-only) — messages cannot be sent</Issue>}
-    </Dialog>
-  );
-}
-
-function tomorrowIST(): string {
-  return new Date(Date.now() + 330 * 60_000 + 86_400_000).toISOString().slice(0, 10);
-}
-function plusDaysIST(n: number): string {
-  return new Date(Date.now() + 330 * 60_000 + n * 86_400_000).toISOString().slice(0, 10);
-}
-
-function PtmDialog({ open, onOpenChange, home }: { open: boolean; onOpenChange: (o: boolean) => void; home: PortalHome }) {
-  const me = useMe();
-  const [date, setDate] = useState(tomorrowIST());
-  const [part, setPart] = useState<(typeof PTM_PARTS)[number]>('morning');
-  const [note, setNote] = useState('');
-  const [err, setErr] = useState<string | null>(null);
-  const req = useApiMutation(portalContract.requestPtm, {
-    success: (r) => r.note,
-    toastError: false,
-    onSuccess: () => {
-      setNote('');
-      setErr(null);
-      onOpenChange(false);
-    },
-    onError: (e) => setErr(e.message),
-  });
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      kicker={`${home.student.firstName} · ${home.student.batchCode}`}
-      title="Request PTM slot"
-      footer={
-        <>
-          <Button size="lg" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button variant="primary" size="lg" disabled={!date || me.readOnly} loading={req.isPending} onClick={() => req.mutate({ body: { studentId: home.student.studentId, date, part, note: note.trim() || undefined } })}>
-            Request slot
-          </Button>
-        </>
-      }
-    >
-      <Field label="Preferred date">
-        <Input type="date" value={date} min={tomorrowIST()} max={plusDaysIST(60)} onChange={(e) => setDate(e.target.value)} className="min-h-11" />
-      </Field>
-      <div className="grid gap-[5px]">
-        <span className="text-xs text-ink/70">Part of day</span>
-        <ChoiceSeg
-          label="Part of day"
-          value={part}
-          onChange={setPart}
-          options={PTM_PARTS.map((p) => {
-            const [top, bottom] = PTM_PART_LABEL[p].split(' (');
-            return { value: p, top: top!, bottom: bottom ? bottom.replace(')', '') : undefined };
-          })}
-        />
-      </div>
-      <Field label="Note for the teacher (optional)">
-        <Textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder="What would you like to discuss?" className="min-h-[70px]" />
-      </Field>
-      <div className="text-xs text-neutral-600">{home.contact.teacherNames.join(', ') || 'The class teacher'} and the branch office are notified; the teacher confirms the exact time.</div>
-      {err && <Issue kind="blocked">{err}</Issue>}
-      {me.readOnly && <Issue kind="blocked">You are viewing as this user (read-only) — requests cannot be sent</Issue>}
-    </Dialog>
   );
 }
 

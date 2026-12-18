@@ -7,13 +7,17 @@ import {
   teachingLeaveContract,
   teachingMarksContract,
   teachingMaterialsContract,
+  teachingTestsContract,
   teachingTodayContract,
 } from '@exatech/contracts';
+import { z } from 'zod';
+import { notFound } from '../../core/errors';
 import { Can, Endpoint, Input, type Args } from '../../core/http';
 import { AssignmentsService } from './assignments.service';
 import { AttendanceService } from './attendance.service';
 import { TeachingMarksService } from './marks.service';
 import { TeachingMaterialsService } from './materials.service';
+import { TeachingTestsService } from './tests.service';
 import { TodayService } from './today.service';
 
 const ok = { ok: true as const };
@@ -240,4 +244,85 @@ export class TeachingMarksController {
     await this.marks.recall(params.id);
     return ok;
   }
+}
+
+/** Teacher · Tests: online MCQ tests (create, publish, results, release, copy to marks). */
+@Controller()
+export class TeachingTestsController {
+  constructor(private readonly tests: TeachingTestsService) {}
+
+  @Endpoint(teachingTestsContract.list)
+  @Can('teaching:marks.enter')
+  async list(@Input() { query }: Args<typeof teachingTestsContract.list>) {
+    return this.tests.list(query.batchId);
+  }
+
+  @Endpoint(teachingTestsContract.get)
+  @Can('teaching:marks.enter')
+  async get(@Input() { params }: Args<typeof teachingTestsContract.get>) {
+    return this.tests.get(uuid(params.id));
+  }
+
+  @Endpoint(teachingTestsContract.create)
+  @Can('teaching:marks.enter')
+  async create(@Input() { body }: Args<typeof teachingTestsContract.create>) {
+    return this.tests.create(body);
+  }
+
+  @Endpoint(teachingTestsContract.update)
+  @Can('teaching:marks.enter')
+  async update(@Input() { params, body }: Args<typeof teachingTestsContract.update>) {
+    return this.tests.update(uuid(params.id), body);
+  }
+
+  @Endpoint(teachingTestsContract.remove)
+  @Can('teaching:marks.enter')
+  async remove(@Input() { params }: Args<typeof teachingTestsContract.remove>) {
+    await this.tests.remove(uuid(params.id));
+    return ok;
+  }
+
+  @Endpoint(teachingTestsContract.publish)
+  @Can('teaching:marks.enter')
+  async publish(@Input() { params }: Args<typeof teachingTestsContract.publish>) {
+    return this.tests.publish(uuid(params.id));
+  }
+
+  @Endpoint(teachingTestsContract.unpublish)
+  @Can('teaching:marks.enter')
+  async unpublish(@Input() { params }: Args<typeof teachingTestsContract.unpublish>) {
+    await this.tests.unpublish(uuid(params.id));
+    return ok;
+  }
+
+  @Endpoint(teachingTestsContract.extend)
+  @Can('teaching:marks.enter')
+  async extend(@Input() { params, body }: Args<typeof teachingTestsContract.extend>) {
+    await this.tests.extend(uuid(params.id), body.closesDate, body.closesTime);
+    return ok;
+  }
+
+  @Endpoint(teachingTestsContract.results)
+  @Can('teaching:marks.enter')
+  async results(@Input() { params }: Args<typeof teachingTestsContract.results>) {
+    return this.tests.results(uuid(params.id));
+  }
+
+  @Endpoint(teachingTestsContract.release)
+  @Can('teaching:marks.enter')
+  async release(@Input() { params }: Args<typeof teachingTestsContract.release>) {
+    return this.tests.release(uuid(params.id));
+  }
+
+  @Endpoint(teachingTestsContract.copyToMarks)
+  @Can('teaching:marks.enter')
+  async copyToMarks(@Input() { params }: Args<typeof teachingTestsContract.copyToMarks>) {
+    return this.tests.copyToMarks(uuid(params.id));
+  }
+}
+
+/** Path ids are plain strings in contracts; a malformed id is a 404, not a 500 from Postgres. */
+function uuid(id: string): string {
+  if (!z.string().uuid().safeParse(id).success) throw notFound('Test');
+  return id;
 }

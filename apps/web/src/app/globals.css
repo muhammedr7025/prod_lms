@@ -46,6 +46,17 @@
   html {
     -webkit-text-size-adjust: 100%;
   }
+  /*
+   * Portal surface (teacher, student, parent) is a phone layout. A long word or
+   * pasted link (course names, file titles, URLs in announcements) must wrap,
+   * never widen the page: a phone browser zooms the whole page out to fit
+   * anything wider than the screen, which makes it look like the desktop site.
+   * Set on <html> so portalled dialogs and sheets inherit it too.
+   */
+  html[data-surface='portal'] body {
+    overflow-wrap: anywhere;
+    overflow-x: clip;
+  }
   body {
     margin: 0;
     background: #fff;

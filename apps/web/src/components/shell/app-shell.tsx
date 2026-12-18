@@ -71,9 +71,12 @@ function ShellInner({ children }: { children: ReactNode }) {
 
   const showAside = isStaff && (!narrow || sidebarOpen);
   useBrandTheme(me.institution.brandColor);
+  useEffect(() => {
+    document.documentElement.dataset.surface = isStaff ? 'staff' : 'portal';
+  }, [isStaff]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-white text-sm">
+    <div className={cn('min-h-screen flex flex-col bg-white text-sm', !isStaff && '[overflow-wrap:anywhere] overflow-x-clip')}>
       <ImpersonationBanner />
       <header className="no-print h-14 flex items-center gap-3.5 px-[18px] border-b border-divider bg-white sticky top-0 z-20">
         {narrow && isStaff && (
@@ -244,7 +247,8 @@ function PortalFrame({ children }: { children: ReactNode }) {
   const active = items.filter((i) => pathname === i.screen.path || pathname.startsWith(i.screen.path + '/')).sort((a, b) => b.screen.path.length - a.screen.path.length)[0]?.key;
   return (
     <div className="min-h-[calc(100vh-56px)] bg-surface grid justify-items-center px-4 pt-[18px] pb-24">
-      <div className="w-full max-w-[480px] grid gap-3.5 content-start animate-rise">{children}</div>
+      {/* minmax(0,1fr): the column never grows past 480 px / the screen for long content. */}
+      <div className="w-full min-w-0 max-w-[480px] grid grid-cols-[minmax(0,1fr)] gap-3.5 content-start animate-rise">{children}</div>
       <nav className="no-print fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[480px] bg-white border-t border-divider grid grid-flow-col auto-cols-fr z-20 shadow-md">
         {items.map((item) => (
           <Link
@@ -252,12 +256,14 @@ function PortalFrame({ children }: { children: ReactNode }) {
             href={item.screen.path}
             aria-current={active === item.key ? 'page' : undefined}
             className={cn(
-              'grid justify-items-center gap-[3px] pt-2.5 pb-2 px-1 min-h-[58px] border-t-2 text-[11px] no-underline',
+              'min-w-0 grid justify-items-center gap-[3px] pt-2.5 pb-2 px-0.5 min-h-[58px] border-t-2 no-underline [overflow-wrap:normal]',
+              // Six or seven tabs share a phone's width: smaller labels that never break mid-word.
+              items.length > 5 ? 'text-[10px] tracking-[-0.01em]' : 'text-[11px]',
               active === item.key ? 'border-accent text-accent-800' : 'border-transparent text-neutral-600',
             )}
           >
             <Icon name={item.screen.icon} size={20} />
-            {item.screen.label}
+            <span className="max-w-full truncate">{item.screen.label}</span>
           </Link>
         ))}
       </nav>
