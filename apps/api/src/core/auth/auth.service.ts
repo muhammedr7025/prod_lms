@@ -260,6 +260,8 @@ export function createAuth(deps: AuthDeps) {
           '/change-password': { window: 60, max: 10 },
           '/phone-number/send-otp': { window: 60, max: 5 },
           '/phone-number/verify': { window: 60, max: 10 },
+          // DEMO_MODE only (the endpoint 404s otherwise): the e2e suite signs every persona in from one IP.
+          ...(e.DEMO_MODE ? { '/exa/demo-login': { window: 60, max: 1000 } } : {}),
         },
       },
       databaseHooks: {
